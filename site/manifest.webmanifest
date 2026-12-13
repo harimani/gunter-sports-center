@@ -1,0 +1,13 @@
+{
+  "name": "Gunter Sports Center",
+  "short_name": "GSC",
+  "description": "Book natural-turf cricket lanes at Gunter Sports Center, Gunter TX.",
+  "start_url": "./#/",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#0B1B45",
+  "icons": [
+    { "src": "assets/img/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/img/brand/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,128 @@
+/* =========================================================
+   Gunter Sports Center: design tokens
+   Navy from the GSC shield logo, turf green from the natural-turf ground,
+   cricket-ball red, pickleball orange and amber accents.
+   ========================================================= */
+:root {
+  color-scheme: light;
+
+  /* Brand navy */
+  --navy-950: #050f2b;
+  --navy-900: #0b1b45;
+  --navy-800: #11275e;
+  --navy-700: #173380;
+  --navy-600: #1f45a6;
+  --navy-500: #2e5bd0;
+  --navy-200: #c6d3f2;
+  --navy-100: #e4eaf8;
+  --navy-50: #f2f5fc;
+
+  /* Turf green */
+  --turf-800: #0d532a;
+  --turf-700: #106633;
+  --turf-600: #14803d;
+  --turf-500: #1b9a4b;
+  --turf-400: #2fbf63;
+  --turf-300: #74dc9b;
+  --turf-100: #d7f4e1;
+  --turf-50: #eefbf3;
+  --lime: #b8f35a;
+
+  /* Accents */
+  --ball-700: #a51d17;
+  --ball-600: #c8261e;
+  --ball-100: #fde3e1;
+  --ball-50: #fef3f2;
+  --amber-700: #915400;
+  --amber-600: #b86e00;
+  --amber-500: #f2a516;
+  --amber-100: #fdf0d2;
+  --amber-50: #fff8e8;
+  --orange-600: #d9560f;
+  --orange-500: #f26b1d;
+  --orange-100: #ffe7d8;
+  --sky-700: #075b9c;
+  --sky-600: #0b74c4;
+  --sky-100: #dcefff;
+
+  /* Neutrals (slate) */
+  --ink-950: #070c19;
+  --ink-900: #0f172a;
+  --ink-800: #1e293b;
+  --ink-700: #334155;
+  --ink-600: #475569;
+  --ink-500: #64748b;
+  --ink-400: #94a3b8;
+  --ink-300: #cbd5e1;
+  --ink-200: #e2e8f0;
+  --ink-150: #eaeef4;
+  --ink-100: #f1f5f9;
+  --ink-50: #f8fafc;
+
+  /* Semantic */
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f8fafd;
+  --border: #e2e7ef;
+  --border-strong: #cdd5e1;
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+  --primary: var(--turf-600);
+  --primary-hover: var(--turf-700);
+  --primary-soft: var(--turf-50);
+  --focus: #2e5bd0;
+  --danger: var(--ball-600);
+  --warning: var(--amber-600);
+  --success: var(--turf-600);
+
+  /* Type */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem);
+  --fs-3xl: clamp(2rem, 1.4rem + 2.6vw, 3rem);
+  --fs-hero: clamp(3rem, 1.6rem + 6vw, 6rem);
+
+  /* Shape & depth */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+  --radius-full: 999px;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 18px 40px -14px rgba(15, 23, 42, 0.24), 0 6px 14px rgba(15, 23, 42, 0.06);
+  --shadow-xl: 0 32px 64px -22px rgba(11, 27, 69, 0.42);
+  --ring: 0 0 0 3px rgba(46, 91, 208, 0.28);
+  --ring-turf: 0 0 0 3px rgba(20, 128, 61, 0.25);
+
+  /* Layout */
+  --header-h: 72px;
+  --container: 1200px;
+  --gutter: clamp(16px, 4vw, 32px);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 0.14s;
+  --dur: 0.22s;
+  --dur-slow: 0.4s;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --header-h: 64px;
+  }
+}

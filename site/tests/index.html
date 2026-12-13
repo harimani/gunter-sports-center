@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSC prototype · logic tests</title>
+<link rel="icon" type="image/png" href="../assets/img/brand/favicon-32.png">
+<style>
+  :root { color-scheme: light; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: #f4f6fa; color: #0f172a; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  p.lead { margin: 0 0 20px; color: #475569; }
+  #summary { display: inline-flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: #fff; border: 1px solid #e2e7ef; font-weight: 700; margin-bottom: 16px; }
+  .ok { color: #116b35; } .bad { color: #b42318; }
+  section { background: #fff; border: 1px solid #e2e7ef; border-radius: 16px; padding: 6px 18px; margin-bottom: 14px; }
+  h2 { font-size: 1rem; margin: 12px 0 6px; }
+  ul { list-style: none; margin: 0 0 10px; padding: 0; }
+  li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid #f1f5f9; font-size: .92rem; }
+  li:first-child { border-top: 0; }
+  li b { min-width: 42px; }
+  li small { color: #64748b; margin-left: auto; text-align: right; }
+  a { color: #1f45a6; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Logic tests</h1>
+  <p class="lead">Runs the booking framework, pricing, refund policy and mock payment gateway against a freshly seeded dataset, then restores this browser's prototype data. <a href="../#/demo">← Prototype tools</a></p>
+  <div id="summary">Running…</div>
+  <div id="out"></div>
+</main>
+<script type="module">
+  const out = document.getElementById('out');
+  const summary = document.getElementById('summary');
+  const backup = Object.entries(localStorage).filter(([k]) => k.startsWith('gsc.v1.'));
+  const sessionBackup = Object.entries(sessionStorage).filter(([k]) => k.startsWith('gsc.v1.'));
+  const wipe = () => {
+    Object.keys(localStorage).filter((k) => k.startsWith('gsc.v1.')).forEach((k) => localStorage.removeItem(k));
+    Object.keys(sessionStorage).filter((k) => k.startsWith('gsc.v1.')).forEach((k) => sessionStorage.removeItem(k));
+  };
+  wipe();
+
+  const groups = [];
+  let current = null;
+  const group = (name) => { current = { name, rows: [] }; groups.push(current); };
+  const check = (name, cond, detail = '') => current.rows.push({ ok: Boolean(cond), name, detail: String(detail ?? '') });
+  const throwsCode = async (fn, code) => { try { await fn(); return false; } catch (e) { return !code || e.code === code || e.field === code; } };
+
+  try {
+    const { seedIfNeeded, DEMO } = await import('../assets/js/services/seed.js');
+    const { flags } = await import('../assets/js/services/flags.js');
+    flags.set('fastGateway', true);
+    await seedIfNeeded();
+    const T = await import('../assets/js/lib/time.js');
+    const V = await import('../assets/js/lib/validate.js');
+    const P = await import('../assets/js/services/pricing.js');
+    const A = await import('../assets/js/services/availability.js');
+    const B = await import('../assets/js/services/bookings.js');
+    const PAY = await import('../assets/js/services/payments.js');
+    const G = await import('../assets/js/services/gateway.js');
+    const AUTH = await import('../assets/js/services/auth.js');
+    const { db } = await import('../assets/js/services/db.js');
+
+    const nextDow = (dow) => { let d = T.addDays(T.today(), 1); while (T.dayOfWeek(d) !== dow) d = T.addDays(d, 1); return d; };
+    const monday = nextDow(1);
+    const saturday = nextDow(6);
+
+    group('Validation helpers');
+    check('Luhn accepts 4242…4242', V.luhn('4242 4242 4242 4242'));
+    check('Luhn rejects 4242…4241', !V.luhn('4242424242424241'));
+    check('Brand detection (Amex/Mastercard/Discover)', V.cardBrand('3782').id === 'amex' && V.cardBrand('5555').id === 'mastercard' && V.cardBrand('6011').id === 'discover');
+    check('Amex formats 4-6-5', V.formatCardNumber('378282246310005') === '3782 822463 10005');
+    check('US phone validation', V.isUSPhone('(469) 555-0188') && !V.isUSPhone('123-4567'));
+    check('Password strength rules', V.isStrongEnough('Cover@Drive26') && !V.isStrongEnough('password'));
+
+    group('Pricing engine');
+    const q1 = P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 17 * 60, duration: 120 });
+    check('Weekday 5–7 PM splits off-peak + peak ($35 + $45)', q1.rental === 8000, `rental ${q1.rental}`);
+    check('Tax 8.25% on rental, flat $1.50 fee', q1.tax === 660 && q1.fee === 150 && q1.total === 8810, `total ${q1.total}`);
+    const qs = P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: saturday, start: 8 * 60, duration: 60 });
+    check('Weekend before 9 AM is off-peak', qs.rental === 3500);
+    const qm = P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-3', date: monday, start: 18 * 60, duration: 120, addOns: { 'bowling-machine': 1, kit: 9 } });
+    check('Machine billed per hour on Lane 3; kit capped at 4 sets', qm.addOnsTotal === 2000 + 4000, `add-ons ${qm.addOnsTotal}`);
+    const qn = P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 18 * 60, duration: 60, addOns: { 'bowling-machine': 1 } });
+    check('Machine add-on not applied on Lane 1', qn.addOnsTotal === 0);
+    check('GSC5 needs $40+', Boolean(P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 15 * 60, duration: 60, promoCode: 'GSC5' }).promoError));
+    check('WINTERCUP is 15%, case-insensitive', P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 18 * 60, duration: 60, promoCode: 'wintercup' }).discount === Math.round(4500 * 0.15));
+    check('Unknown promo is rejected', /isn’t valid/.test(P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 18 * 60, duration: 60, promoCode: 'NOPE' }).promoError));
+    const demo = db.find('users', (u) => u.email === DEMO.email);
+    check('WELCOME10 rejected for a returning player', /first-time/.test(P.quote({ typeId: 'cricket-lanes', resourceId: 'lane-1', date: monday, start: 18 * 60, duration: 60, promoCode: 'WELCOME10', userId: demo.id }).promoError || ''));
+
+    group('Availability engine');
+    const xmas = A.getDay('cricket-lanes', '2026-12-25', { duration: 60 });
+    check('Holiday closures are closed', xmas.closed && Boolean(xmas.closure));
+    check('Dates beyond the 30-day window are closed', A.getDay('cricket-lanes', T.addDays(T.today(), 45), { duration: 60 }).outOfWindow);
+    const dayA = JSON.stringify(A.getDay('cricket-lanes', monday, { duration: 60 }).resources.map((r) => r.cells.map((c) => c.state)));
+    const dayB = JSON.stringify(A.getDay('cricket-lanes', monday, { duration: 60 }).resources.map((r) => r.cells.map((c) => c.state)));
+    check('Simulated occupancy is deterministic', dayA === dayB);
+    check('Coming-soon types are not bookable by default', !A.isBookable(A.bookableTypes().find((t) => t.id === 'pickleball') || { status: 'coming-soon' }));
+    flags.set('previewComingSoon', true);
+    const pb = A.getDay('pickleball', saturday, { duration: 90 });
+    check('Pickleball preview uses 30-minute steps from config', pb.step === 30 && pb.times[1] - pb.times[0] === 30 && pb.resources.length === 4);
+    flags.set('previewComingSoon', false);
+
+    group('Checkout → charge');
+    const user = await AUTH.logIn({ email: DEMO.email, password: DEMO.password });
+    // 2-hour slot so the total exceeds the demo player's credit → credit + card split
+    const day = A.getDay('cricket-lanes', monday, { duration: 120, userId: user.id });
+    const cell = day.resources.flatMap((r) => r.cells.map((c) => ({ ...c, resourceId: r.resource.id }))).find((c) => c.state === 'available');
+    const draft = { typeId: 'cricket-lanes', resourceId: cell.resourceId, date: monday, start: cell.start, duration: 120, players: 2, addOns: {} };
+    const creditBefore = PAY.walletBalance(user.id);
+    const booking = await B.checkout({ user, draft, players: 2, useCredit: true, newCard: { number: '4242 4242 4242 4242', expiry: '12/30', cvc: '123', name: 'Test', postalCode: '75058' }, saveCard: false });
+    check('Booking confirmed with a GSC-XXXXXX code', booking.status === 'confirmed' && /^GSC-[A-Z0-9]{6}$/.test(booking.code), booking.code);
+    check('Credit applied first, card pays the rest', booking.payment.creditAmount === Math.min(creditBefore, booking.price.total) && booking.payment.cardAmount === booking.price.total - booking.payment.creditAmount, `credit ${booking.payment.creditAmount}, card ${booking.payment.cardAmount}`);
+    check('Slot is no longer available', !A.isSlotAvailable(draft, { userId: 'someone-else' }));
+    check('Double-booking is blocked', await throwsCode(() => B.checkout({ user, draft, useCredit: false, methodId: PAY.listMethods(user.id)[0].id }), 'slot_taken'));
+
+    group('Cancellation & refunds');
+    const preview = B.cancelPreview(booking);
+    check('Policy tier computed from hours before start', preview.allowed && [100, 50, 0].includes(preview.percent), `${preview.percent}% · ${preview.hoursBefore.toFixed(1)} h before`);
+    const cancelled = await B.cancelBooking(booking.id, { userId: user.id, destination: 'original' });
+    const c = cancelled.cancellation;
+    check('Refund = (paid − fee) × tier %', c.refundAmount === Math.round((booking.price.total - booking.price.fee) * preview.percent / 100), `refund ${c.refundAmount}`);
+    const expectedCredit = Math.round((c.refundAmount * booking.payment.creditAmount) / booking.price.total);
+    check('Refund split back to credit and card in proportion', c.toCard + c.toCredit === c.refundAmount && c.toCredit === expectedCredit && c.toCard > 0, `card ${c.toCard}, credit ${c.toCredit}`);
+    check('Card refund recorded with arrival estimate', !c.toCard || PAY.transactions(user.id).some((t) => t.kind === 'refund' && t.method.type === 'card' && t.expectedAt));
+    check('Cancelled booking can’t be cancelled again', !B.cancelPreview(B.getBooking(booking.id)).allowed);
+
+    const up = B.groupBookings(user.id).upcoming[0];
+    const rain = await B.facilityCancel(up.id, { destination: 'original' });
+    check('Rain-out refunds 100% including the booking fee', rain.cancellation.refundAmount === up.price.total && rain.cancellation.by === 'facility');
+
+    group('Mock payment gateway');
+    const card = (number) => G.createPaymentMethod({ number, expiry: '12/30', cvc: number.startsWith('37') ? '1234' : '123', name: 'Test', postalCode: '75058' });
+    for (const [number, code] of [['4000000000009995', 'card_declined'], ['4000000000000002', 'card_declined'], ['4000000000000069', 'expired_card'], ['4000000000000127', 'incorrect_cvc'], ['4000000000000119', 'processing_error']]) {
+      const pm = await card(number);
+      const pi = await G.createPaymentIntent({ amount: 1000, customer: user.id, paymentMethod: pm });
+      check(`${number.replace(/(\d{4})(?=\d)/g, '$1 ')} → ${code}`, await throwsCode(() => G.confirmPaymentIntent(pi.id), code));
+    }
+    const tds = await card('4000002500003155');
+    let pi = await G.createPaymentIntent({ amount: 2500, customer: user.id, paymentMethod: tds });
+    pi = await G.confirmPaymentIntent(pi.id);
+    check('3-D Secure card returns requires_action', pi.status === 'requires_action');
+    pi = await G.authenticatePaymentIntent(pi.id, true);
+    check('Approved challenge → succeeded with a charge', pi.status === 'succeeded' && Boolean(pi.latestCharge));
+    check('Refund cannot exceed the charge', await throwsCode(() => G.refundCharge({ chargeId: pi.latestCharge, amount: 999999 }), 'amount_too_large'));
+    let pi2 = await G.createPaymentIntent({ amount: 2500, customer: user.id, paymentMethod: tds });
+    await G.confirmPaymentIntent(pi2.id);
+    check('Failed challenge → authentication failure', await throwsCode(() => G.authenticatePaymentIntent(pi2.id, false), 'payment_intent_authentication_failure'));
+    check('Card numbers are never stored', !JSON.stringify(db.all('paymentMethods')).includes('4242424242424242'));
+
+    group('Accounts');
+    check('Passwords are hashed, not stored in plain text', !JSON.stringify(db.all('users')).includes(DEMO.password));
+    check('Wrong password is rejected', await throwsCode(() => AUTH.logIn({ email: DEMO.email, password: 'nope' }), 'password'));
+    check('Duplicate email is rejected', await throwsCode(async () => { try { await AUTH.signUp({ firstName: 'A', lastName: 'B', email: DEMO.email, phone: '4695550101', password: 'Abcdef12', acceptTerms: true }); } catch (e) { e.code = e.fields?.email ? 'dup' : 'other'; throw e; } }, 'dup'));
+    const fresh = await AUTH.signUp({ firstName: 'Test', lastName: 'Runner', email: `t${Date.now()}@example.com`, phone: '4695550123', password: 'Abcdef12', acceptTerms: true });
+    check('Sign-up signs the waiver and logs in', AUTH.hasCurrentWaiver(fresh) && AUTH.currentUser()?.id === fresh.id);
+  } catch (err) {
+    console.error(err);
+    groups.push({ name: 'Runner error', rows: [{ ok: false, name: err.message, detail: err.stack?.split('\n')[1] || '' }] });
+  } finally {
+    wipe();
+    backup.forEach(([k, v]) => localStorage.setItem(k, v));
+    sessionBackup.forEach(([k, v]) => sessionStorage.setItem(k, v));
+  }
+
+  const all = groups.flatMap((g) => g.rows);
+  const failed = all.filter((r) => !r.ok).length;
+  summary.innerHTML = failed ? `<span class="bad">✗ ${failed} of ${all.length} failed</span>` : `<span class="ok">✓ All ${all.length} checks passed</span>`;
+  out.innerHTML = groups.map((g) => `<section><h2>${g.name}</h2><ul>${g.rows.map((r) => `<li><b class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'PASS' : 'FAIL'}</b><span>${r.name}</span><small>${r.detail.replace(/</g, '&lt;')}</small></li>`).join('')}</ul></section>`).join('');
+  document.title = `${failed ? '✗' : '✓'} GSC logic tests`;
+  window.__testResult = { total: all.length, failed };
+</script>
+</body>
+</html>
